@@ -2,7 +2,7 @@ import { WebcomponentRenderer, type IRenderingEngine } from '@enhanced-dom/webco
 import { STYLESHEET_ATTRIBUTE_NAME } from '@enhanced-dom/css'
 import { EventListenerTracker, type IAbstractNode } from '@enhanced-dom/dom'
 import classNames from 'classnames'
-import debounce from 'lodash.debounce'
+import { debounce } from 'lodash-es'
 
 import * as styles from './scrollcarousel.webcomponent.pcss'
 import { Parts } from './scrollcarousel.selectors'
@@ -132,24 +132,26 @@ export class ScrollcarouselWebComponent extends HTMLElement {
     this._removeEventListeners()
     this._eventListenerTracker.register({
       hook: (e: Element) => {
-        const backwardControlClick = (event: UIEvent) => {
+        const backwardControlClick = (event: Event) => {
           event.stopPropagation()
           const container = this._findScrollContainer()
-          const slot = container.querySelector('slot')
-          const children = slot ? slot.assignedElements() : []
-          const containerRect = container.getBoundingClientRect()
-          const isVertical = this._attributes.orientation === ScrollOrientations.VERTICAL
-          if (isVertical) {
-            const prevChild = [...children].reverse().find((child) => containerRect.top - child.getBoundingClientRect().top > 1)
-            if (prevChild) {
-              const childRect = prevChild.getBoundingClientRect()
-              container.scrollTop = container.scrollTop + (childRect.top - containerRect.top)
-            }
-          } else {
-            const prevChild = [...children].reverse().find((child) => containerRect.left - child.getBoundingClientRect().left > 1)
-            if (prevChild) {
-              const childRect = prevChild.getBoundingClientRect()
-              container.scrollLeft = container.scrollLeft + (childRect.left - containerRect.left)
+          if (container) {
+            const slot = container.querySelector('slot')
+            const children = slot ? slot.assignedElements() : []
+            const containerRect = container.getBoundingClientRect()
+            const isVertical = this._attributes.orientation === ScrollOrientations.VERTICAL
+            if (isVertical) {
+              const prevChild = [...children].reverse().find((child) => containerRect.top - child.getBoundingClientRect().top > 1)
+              if (prevChild) {
+                const childRect = prevChild.getBoundingClientRect()
+                container.scrollTop = container.scrollTop + (childRect.top - containerRect.top)
+              }
+            } else {
+              const prevChild = [...children].reverse().find((child) => containerRect.left - child.getBoundingClientRect().left > 1)
+              if (prevChild) {
+                const childRect = prevChild.getBoundingClientRect()
+                container.scrollLeft = container.scrollLeft + (childRect.left - containerRect.left)
+              }
             }
           }
         }
@@ -162,24 +164,26 @@ export class ScrollcarouselWebComponent extends HTMLElement {
     })
     this._eventListenerTracker.register({
       hook: (e: Element) => {
-        const forwardControlClick = (event: UIEvent) => {
+        const forwardControlClick = (event: Event) => {
           event.stopPropagation()
           const container = this._findScrollContainer()
-          const slot = container.querySelector('slot')
-          const children = slot ? slot.assignedElements() : []
-          const containerRect = container.getBoundingClientRect()
-          const isVertical = this._attributes.orientation === ScrollOrientations.VERTICAL
-          if (isVertical) {
-            const nextChild = children.find((child) => child.getBoundingClientRect().top - containerRect.top > 1)
-            if (nextChild) {
-              const childRect = nextChild.getBoundingClientRect()
-              container.scrollTop = container.scrollTop + (childRect.top - containerRect.top)
-            }
-          } else {
-            const nextChild = children.find((child) => child.getBoundingClientRect().left - containerRect.left > 1)
-            if (nextChild) {
-              const childRect = nextChild.getBoundingClientRect()
-              container.scrollLeft = container.scrollLeft + (childRect.left - containerRect.left)
+          if (container) {
+            const slot = container.querySelector('slot')
+            const children = slot ? slot.assignedElements() : []
+            const containerRect = container.getBoundingClientRect()
+            const isVertical = this._attributes.orientation === ScrollOrientations.VERTICAL
+            if (isVertical) {
+              const nextChild = children.find((child) => child.getBoundingClientRect().top - containerRect.top > 1)
+              if (nextChild) {
+                const childRect = nextChild.getBoundingClientRect()
+                container.scrollTop = container.scrollTop + (childRect.top - containerRect.top)
+              }
+            } else {
+              const nextChild = children.find((child) => child.getBoundingClientRect().left - containerRect.left > 1)
+              if (nextChild) {
+                const childRect = nextChild.getBoundingClientRect()
+                container.scrollLeft = container.scrollLeft + (childRect.left - containerRect.left)
+              }
             }
           }
         }
@@ -250,17 +254,20 @@ export class ScrollcarouselWebComponent extends HTMLElement {
   }
 
   get value(): number {
-    return this._attributes.orientation === ScrollOrientations.VERTICAL
-      ? (this._findScrollContainer()?.scrollTop ?? 0)
-      : (this._findScrollContainer()?.scrollLeft ?? 0)
+    const container = this._findScrollContainer()
+    return this._attributes.orientation === ScrollOrientations.VERTICAL ? (container?.scrollTop ?? 0) : (container?.scrollLeft ?? 0)
   }
 
   set value(newValue: number | string) {
     const numericScrollValue = typeof newValue === 'string' ? parseInt(newValue) : newValue
+    const container = this._findScrollContainer()
+    if (!container) {
+      return
+    }
     if (this._attributes.orientation === ScrollOrientations.VERTICAL) {
-      this._findScrollContainer().scrollTop = numericScrollValue
+      container.scrollTop = numericScrollValue
     } else {
-      this._findScrollContainer().scrollLeft = numericScrollValue
+      container.scrollLeft = numericScrollValue
     }
   }
 
