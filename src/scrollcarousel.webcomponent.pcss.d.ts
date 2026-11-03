@@ -5,5 +5,7 @@ export const main: string;
 export const scrollcarousel: string;
 export const variablesScrollcarouselControlsBackgroundColor: string;
 export const variablesScrollcarouselControlsBackgroundHighlightColor: string;
+export const variablesScrollcarouselControlsMode: string;
 export const variablesScrollcarouselControlsPadding: string;
+export const variablesScrollcarouselControlsShadowSize: string;
 export const variablesScrollcarouselElementsGap: string;

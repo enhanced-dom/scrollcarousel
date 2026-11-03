@@ -26,6 +26,9 @@ export class ScrollcarouselWebComponent extends HTMLElement {
     controlsBackgroundColor: styles.variablesScrollcarouselControlsBackgroundColor,
     controlsBackgroundHighlightedColor: styles.variablesScrollcarouselControlsBackgroundHighlightColor,
     controlsPadding: styles.variablesScrollcarouselControlsPadding,
+    controlsMode: styles.variablesScrollcarouselControlsMode,
+    controlsShadowSize: styles.variablesScrollcarouselControlsShadowSize,
+    elementsGap: styles.variablesScrollcarouselElementsGap,
   }
 
   static sectionIdentifiers = Parts
@@ -54,7 +57,7 @@ export class ScrollcarouselWebComponent extends HTMLElement {
         attributes: {
           ...rest,
           ...delegated,
-          // eslint-disable-next-line @typescript-eslint/naming-convention
+
           'aria-orientation': orientation,
           class: classNames(styles.scrollcarousel, rest.class),
           part: ScrollcarouselWebComponent.sectionIdentifiers.WRAPPER,
@@ -116,10 +119,15 @@ export class ScrollcarouselWebComponent extends HTMLElement {
   )
   private _attributes: Record<string, any> = { orientation: ScrollOrientations.HORIZONTAL }
   private _eventListenerTracker = new EventListenerTracker()
+  private _preRendered = false
 
   constructor() {
     super()
-    this.attachShadow({ mode: 'open' })
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: 'open' })
+    } else {
+      this._preRendered = true
+    }
   }
 
   private _removeEventListeners() {
@@ -196,22 +204,9 @@ export class ScrollcarouselWebComponent extends HTMLElement {
     })
     this._eventListenerTracker.register({
       hook: (e: Element) => {
-        const updateControlStates = () => {
-          const backwardControl = this._findBackwardControl() as HTMLButtonElement | null
-          const forwardControl = this._findForwardControl() as HTMLButtonElement | null
-          const isVertical = this._attributes.orientation === ScrollOrientations.VERTICAL
-          const isAtStart = isVertical ? e.scrollTop <= 0 : e.scrollLeft <= 0
-          const isAtEnd = isVertical ? e.scrollTop + e.clientHeight >= e.scrollHeight : e.scrollLeft + e.clientWidth >= e.scrollWidth
-          if (backwardControl) {
-            backwardControl.disabled = isAtStart
-          }
-          if (forwardControl) {
-            forwardControl.disabled = isAtEnd
-          }
-        }
-        e.addEventListener('scroll', updateControlStates)
+        e.addEventListener('scroll', this._syncControlStates)
         return (e1: Element) => {
-          e1.removeEventListener('scroll', updateControlStates)
+          e1.removeEventListener('scroll', this._syncControlStates)
         }
       },
       nodeLocator: this._findScrollContainer,
@@ -221,36 +216,63 @@ export class ScrollcarouselWebComponent extends HTMLElement {
     }
   }
 
-  private _findScrollContainer = () => {
-    return this.shadowRoot.querySelector(`*::part(${ScrollcarouselWebComponent.sectionIdentifiers.SCROLL_CONTAINER})`)
-  }
+  private _findScrollContainer = (): Element =>
+    this.shadowRoot?.querySelector(`*::part(${ScrollcarouselWebComponent.sectionIdentifiers.SCROLL_CONTAINER})`) as Element
 
-  private _findBackwardControl = () => {
-    return this.shadowRoot.querySelector(`*::part(${ScrollcarouselWebComponent.sectionIdentifiers.BACWARD_SCROLL})`)
-  }
+  private _findBackwardControl = (): Element =>
+    this.shadowRoot?.querySelector(`*::part(${ScrollcarouselWebComponent.sectionIdentifiers.BACWARD_SCROLL})`) as Element
 
-  private _findForwardControl = () => {
-    return this.shadowRoot.querySelector(`*::part(${ScrollcarouselWebComponent.sectionIdentifiers.FORWARD_SCROLL})`)
+  private _findForwardControl = (): Element =>
+    this.shadowRoot?.querySelector(`*::part(${ScrollcarouselWebComponent.sectionIdentifiers.FORWARD_SCROLL})`) as Element
+
+  private _syncControlStates = () => {
+    const container = this._findScrollContainer()
+    if (!container) {
+      return
+    }
+    const backwardControl = this._findBackwardControl() as HTMLButtonElement | null
+    const forwardControl = this._findForwardControl() as HTMLButtonElement | null
+    const isVertical = this._attributes.orientation === ScrollOrientations.VERTICAL
+    if (backwardControl) {
+      backwardControl.disabled = isVertical ? container.scrollTop <= 0 : container.scrollLeft <= 0
+    }
+    if (forwardControl) {
+      forwardControl.disabled = isVertical
+        ? Math.ceil(container.scrollTop + container.clientHeight) >= container.scrollHeight
+        : Math.ceil(container.scrollLeft + container.clientWidth) >= container.scrollWidth
+    }
   }
 
   render = debounce(
     () => {
+      if (!this.shadowRoot) {
+        return
+      }
       ScrollcarouselWebComponent.renderer.render(this.shadowRoot, this._attributes)
       this._eventListenerTracker.refreshSubscriptions()
-      const container = this._findScrollContainer()
-      const backwardControl = this._findBackwardControl() as HTMLButtonElement | null
-      if (container && backwardControl) {
-        backwardControl.disabled =
-          this._attributes.orientation === ScrollOrientations.VERTICAL ? container.scrollTop <= 0 : container.scrollLeft <= 0
-      }
+      this._syncControlStates()
     },
     10,
     { leading: false, trailing: true },
   )
 
   connectedCallback() {
+    // exportparts only has meaning on a shadow host, so it can't live on the wrapper with the rest
+    // of the rendered attributes - but its value is fully static, so it's set once here and never revisited.
+    // (Attribute mutations aren't allowed from the constructor, per the custom elements spec.)
+    this.setAttribute('exportparts', Object.values(ScrollcarouselWebComponent.sectionIdentifiers).join(', '))
     this._addEventListeners()
-    this.render()
+    if (!this._preRendered) {
+      this.render()
+    } else {
+      this._eventListenerTracker.refreshSubscriptions()
+      this._syncControlStates()
+    }
+  }
+
+  disconnectedCallback() {
+    this.render.cancel()
+    this._removeEventListeners()
   }
 
   get value(): number {
@@ -269,6 +291,15 @@ export class ScrollcarouselWebComponent extends HTMLElement {
     } else {
       container.scrollLeft = numericScrollValue
     }
+    this._syncControlStates()
+  }
+
+  get orientation(): ScrollOrientations {
+    return this._attributes.orientation
+  }
+  set orientation(o: ScrollOrientations) {
+    this._attributes.orientation = o
+    this.render()
   }
 
   get delegated() {
@@ -280,6 +311,7 @@ export class ScrollcarouselWebComponent extends HTMLElement {
     } else {
       this._attributes.delegated = d
     }
+    this.render()
   }
 
   attributeChangedCallback(name: string, oldVal: string, newVal: string) {
@@ -288,14 +320,13 @@ export class ScrollcarouselWebComponent extends HTMLElement {
         case 'value':
           this.value = newVal
           break
+        case 'orientation':
+          this.orientation = newVal as ScrollOrientations
+          break
         case 'delegated':
           this.delegated = newVal
           break
-        default:
-          this._attributes[name] = newVal
-          break
       }
-      this.render()
     }
   }
 }

@@ -1,21 +1,20 @@
-const path = require('path')
-const babelConfigFactory = require('@enhanced-dom/babel').configFactory
-const webpackConfigFactory = require('@enhanced-dom/webpack')
+import path from 'path'
+import { configFactory as babelConfigFactory } from '@enhanced-dom/babel'
+import webpackConfigFactory from '@enhanced-dom/webpack'
 
-fs = require('fs')
-
-module.exports = (env = {}, argv = {}) => {
+export default (env = {}, argv = {}) => {
   const isProduction = argv.mode === 'production'
+  const isAnalyzing = !!env.analyze
   const publicPath = '/'
   const babelConfig = babelConfigFactory()
 
   return {
     mode: isProduction ? 'production' : 'development',
-    entry: { bundle: [`./${path.relative(process.cwd(), path.resolve(__dirname, './index.tsx'))}`] },
+    entry: { bundle: [`./${path.relative(process.cwd(), path.resolve(import.meta.dirname, './index.ts'))}`] },
     output: {
       filename: 'bundle-[contenthash].js',
       publicPath,
-      path: path.resolve(__dirname, '../docs'),
+      path: path.resolve(import.meta.dirname, '../docs'),
       clean: isProduction,
     },
     devtool: isProduction ? false : 'inline-source-map',
@@ -24,7 +23,7 @@ module.exports = (env = {}, argv = {}) => {
       extensions: ['.tsx', '.ts', '.json', '.js', '.jsx'],
     },
     optimization: {
-      concatenateModules: isProduction,
+      concatenateModules: !isAnalyzing,
       emitOnErrors: !isProduction,
     },
     module: {
@@ -36,25 +35,12 @@ module.exports = (env = {}, argv = {}) => {
         },
         {
           test: /\.pcss$/,
-          exclude: /demo/,
           use: webpackConfigFactory.loaders.styleConfigFactory({
             sourceMap: !isProduction,
             parser: 'postcss',
             typedStyles: true,
             modules: true,
             raw: true,
-            extract: true,
-          }),
-        },
-        {
-          test: /\.pcss$/,
-          include: /demo/,
-          use: webpackConfigFactory.loaders.styleConfigFactory({
-            sourceMap: !isProduction,
-            parser: 'postcss',
-            typedStyles: true,
-            modules: true,
-            raw: false,
             extract: false,
           }),
         },
@@ -67,13 +53,18 @@ module.exports = (env = {}, argv = {}) => {
     },
     plugins: [
       ...webpackConfigFactory.plugins.htmlConfigFactory({
+        embed: isProduction && !isAnalyzing,
+        compress: isProduction && !isAnalyzing,
         html: {
           minify: isProduction,
           title: 'Scrollcarousel demo',
         },
       }),
       ...webpackConfigFactory.plugins.cssConfigFactory(),
-      ...(isProduction ? webpackConfigFactory.plugins.terserConfigFactory({ embed: isProduction, enableSourcemaps: !isProduction }) : []),
+      ...(isProduction && !isAnalyzing
+        ? webpackConfigFactory.plugins.terserConfigFactory({ embed: isProduction, enableSourcemaps: !isProduction })
+        : []),
+      ...(isAnalyzing ? webpackConfigFactory.plugins.bundleAnalyzerConfigFactory() : []),
     ],
     devServer: { historyApiFallback: true, port: 3000 },
   }
